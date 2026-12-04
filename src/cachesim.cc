@@ -1347,17 +1347,20 @@ int access_multi_level(std::vector<BaseCache*> &cache,
     if (hit_at_level != 0) {
         const bool served_by_l2 = hit_at_level < num_levels && cache[hit_at_level]->get_level() == CacheLevel::L2;
         const bool served_by_llc = hit_at_level < num_levels && cache[hit_at_level]->get_level() == CacheLevel::LLC;
+        // The demand address (this function's argument): by now fill_packet holds the L1D victim moved into the
+        // exclusive LLC, and its address picked the DRAM controller (fixed 2026-12-04: 99% of requests went to
+        // controller 0 of 2 in an 8-core Sniper run, halving the bandwidth).
         if (num_levels > 2)
-            PerformanceModel::processL2(fill_packet->address, served_by_l2, false);
+            PerformanceModel::processL2(address, served_by_l2, false);
         uint64_t dram_cycles = 0;
         if (served_by_llc) {
-            PerformanceModel::processLLC(fill_packet->address, true, false);
+            PerformanceModel::processLLC(address, true, false);
         } else if (!served_by_l2) {
-            PerformanceModel::processLLC(fill_packet->address, false, false);
+            PerformanceModel::processLLC(address, false, false);
             if (cachesim::DEBUG_TIMING)
                 fmt::print("TIME {:#x} memory @{}\n", access_packet->address, t);
             uint64_t before = PerformanceModel::getCycles();
-            PerformanceModel::processMemory(fill_packet->address, t, core_id);
+            PerformanceModel::processMemory(address, t, core_id);
             dram_cycles = PerformanceModel::getCycles() - before;
             t += dram_cycles;
         }
