@@ -28,7 +28,7 @@ BUILD_OBJ_DIR  := $(OBJ_DIR)/$(BUILD)
 
 # --- Files ---
 # 1. Handle your local files with wildcards
-LOCAL_SRCS     := $(wildcard $(SRC_DIR)/*.cc)
+LOCAL_SRCS     := $(filter-out $(SRC_DIR)/embed.cc,$(wildcard $(SRC_DIR)/*.cc))
 LOCAL_OBJS_BASE  := $(LOCAL_SRCS:$(SRC_DIR)/%.cc=$(BUILD_OBJ_DIR)/base/%.o)
 LOCAL_OBJS_MULTI := $(LOCAL_SRCS:$(SRC_DIR)/%.cc=$(BUILD_OBJ_DIR)/multi/%.o)
 
@@ -54,6 +54,15 @@ LDLIBS         := -llzma -lfmt -lbz2 -lz -lCLI11 -lstdc++ -lm -pthread
 # --- Binary names (suffixed per build type so debug/asan don't clobber release) ---
 CACHESIM_BIN       := $(BIN_DIR)/cachesim$(SUFFIX)
 CACHESIM_MULTI_BIN := $(BIN_DIR)/cachesim_multi$(SUFFIX)
+# Library for embedders (the Sniper memory manager): the multi-level simulator without main().
+CACHESIM_LIB       := $(BIN_DIR)/libcachesim_multi$(SUFFIX).a
+LIB_OBJS           := $(filter-out $(BUILD_OBJ_DIR)/multi/main.o,$(OBJS_MULTI))
+# Shared library for the Sniper memory manager: multi-level simulator + src/embed.cc, position independent,
+# every symbol hidden except the cachesim_embed API (inc/cachesim_embed.h) - Sniper has its own Core / Cache.
+CACHESIM_EMBED     := $(BIN_DIR)/libcachesim_embed$(SUFFIX).so
+EMBED_SRCS         := $(filter-out $(SRC_DIR)/main.cc,$(LOCAL_SRCS)) $(SRC_DIR)/embed.cc
+EMBED_OBJS         := $(EMBED_SRCS:$(SRC_DIR)/%.cc=$(BUILD_OBJ_DIR)/embed/%.o) $(BUILD_OBJ_DIR)/embed/tracereader.o
+EMBED_FLAGS        := -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -DMULTI_LEVEL
 
 # --- Targets ---
 # `all`: every build type, both binaries (six binaries total).
@@ -77,6 +86,21 @@ asan:
 cachesim: $(CACHESIM_BIN)
 
 cachesim_multi: $(CACHESIM_MULTI_BIN)
+
+# embed: shared library for embedding (Sniper's cachesim memory manager), for the current BUILD.
+embed: $(CACHESIM_EMBED)
+
+$(CACHESIM_EMBED): $(EMBED_OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -shared -Wl,--exclude-libs,ALL -Wl,-z,defs -Wl,-Bsymbolic $^ $(LDFLAGS) $(LDLIBS) -o $@
+
+# lib: static library of the multi-level simulator (no main), for the current BUILD.
+lib: $(CACHESIM_LIB)
+
+$(CACHESIM_LIB): $(LIB_OBJS)
+	@mkdir -p $(dir $@)
+	rm -f $@
+	ar rcs $@ $^
 
 # popt_matrix: P-OPT Rereference Matrix builder (tools/README.md); standalone, not part of `all`.
 popt_matrix: $(BIN_DIR)/popt_matrix
@@ -104,14 +128,23 @@ $(BUILD_OBJ_DIR)/base/%.o: $(SRC_DIR)/%.cc
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $(INC_FLAGS) -c $< -o $@
 
+$(BUILD_OBJ_DIR)/embed/%.o: $(SRC_DIR)/%.cc
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(INC_FLAGS) $(EMBED_FLAGS) -c $< -o $@
+
+$(BUILD_OBJ_DIR)/embed/tracereader.o: $(TRACEREADER_SRC)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(INC_FLAGS) $(EMBED_FLAGS) -c $< -o $@
+
 $(BUILD_OBJ_DIR)/multi/%.o: $(SRC_DIR)/%.cc
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $(INC_FLAGS) -DMULTI_LEVEL -c $< -o $@
 
 -include $(OBJS_BASE:.o=.d)
 -include $(OBJS_MULTI:.o=.d)
+-include $(EMBED_OBJS:.o=.d)
 
 clean:
 	rm -rf $(OBJ_DIR) $(BIN_DIR)
 
-.PHONY: all both release debug asan cachesim cachesim_multi popt_matrix clean
+.PHONY: all both release debug asan cachesim cachesim_multi lib embed popt_matrix clean

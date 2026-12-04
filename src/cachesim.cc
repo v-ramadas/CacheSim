@@ -988,6 +988,7 @@ int access_multi_level(std::vector<BaseCache*> &cache,
         // Missed every private level: the directory (beside the LLC tags) finds the other cores' copies and the
         // protocol decides what they do, where the data comes from, and the requester's state.
         if (coherent && i == num_levels - 1) {
+            cachesim::OtherCoresGuard others(core_id);   // reads / changes other cores' private caches
             line_copies(core_id, coh_line, coh_word, holders, copies);
             const coh::Decision d = proto->decide(is_read ? coh::Event::READ_MISS : coh::Event::WRITE_MISS, copies,
                                                   own_state(cache, num_levels, coh_line));
@@ -1097,8 +1098,10 @@ int access_multi_level(std::vector<BaseCache*> &cache,
             if (coherent && cache[hit_at_level]->get_level() == CacheLevel::LLC) {
                 if (is_read) {
                     hand_over_dirty(fill_packet, coh_line, requester_state, dirty_fill_state, clean_dirty_fill);
-                    if (!holders.empty())
+                    if (!holders.empty()) {
+                        cachesim::OtherCoresGuard others(core_id);
                         count_push_candidates(fill_packet, core_id, coh_line, false);
+                    }
                 }
                 fill_packet->coh_state = requester_state;
             }
@@ -1160,8 +1163,10 @@ int access_multi_level(std::vector<BaseCache*> &cache,
             if (coherent) {
                 if (is_read) {
                     hand_over_dirty(fill_packet, coh_line, requester_state, dirty_fill_state, clean_dirty_fill);
-                    if (!holders.empty())
+                    if (!holders.empty()) {
+                        cachesim::OtherCoresGuard others(core_id);
                         count_push_candidates(fill_packet, core_id, coh_line, true);
+                    }
                 }
                 fill_packet->coh_state = requester_state;
             }
@@ -1217,31 +1222,39 @@ int access_multi_level(std::vector<BaseCache*> &cache,
                     cache[i]->handle_fill_blocks(fill_packet, eviction_packet);
                 } else if (eviction_packet->blocks.size() > 0 && coherent && eviction_packet->address != UINT64_MAX &&
                            [&] {
+                               // The protocol drops the evicted copy (other cores still hold the line; see
+                               // drop_shared_victim). Decision and drop read / change other cores' caches.
+                               cachesim::OtherCoresGuard others(core_id);
                                const uint64_t vline = align_address(eviction_packet->address, CACHELINE_SIZE);
                                line_copies(core_id, vline, vline, holders, copies);
-                               return proto->decide(coh::Event::EVICT, copies, eviction_packet->coh_state).drop_victim;
+                               if (!proto->decide(coh::Event::EVICT, copies, eviction_packet->coh_state).drop_victim)
+                                   return false;
+                               drop_shared_victim(eviction_packet, holders, curr_cache_block_size);
+                               return true;
                            }()) {
-                    // The protocol drops the evicted copy (other cores still hold the line; see drop_shared_victim).
-                    drop_shared_victim(eviction_packet, holders, curr_cache_block_size);
                     break;
                 } else if (eviction_packet->blocks.size() > 0) {
-                    // Train on data movement from LLC -> L1D
-                    predictor->update_footprint(eviction_packet);
-                    predictor->update_access(fill_packet);
-                    if (cachesim::instCount >= cachesim::WARMUP_INSTRUCTIONS) {
-                        // Predict for data movement from L1D -> LLC
-                        fill_packet->is_high_reuse = predictor->predict(eviction_packet);
+                    // Train on data movement from LLC -> L1D. No predictor instance (system.cc creates one only for
+                    // --enable-predictor / --gen-stats): the values a disabled predictor returns.
+                    if (predictor) {
+                        predictor->update_footprint(eviction_packet);
+                        predictor->update_access(fill_packet);
+                        if (cachesim::instCount >= cachesim::WARMUP_INSTRUCTIONS) {
+                            // Predict for data movement from L1D -> LLC
+                            fill_packet->is_high_reuse = predictor->predict(eviction_packet);
+                        }
                     }
 
                     *fill_packet = *eviction_packet;
-                    fill_packet->reuse_probability = predictor->get_reuse_probability(eviction_packet);
+                    fill_packet->reuse_probability = predictor ? predictor->get_reuse_probability(eviction_packet) : 0.0;
 
-                    fill_packet->shct_value = predictor->get_shct_value(fill_packet);
+                    fill_packet->shct_value = predictor ? predictor->get_shct_value(fill_packet) : UINT64_MAX;
 
-                    if (predictor->get_reuse_distance(eviction_packet) <= 1) {
+                    const uint64_t predicted_distance = predictor ? predictor->get_reuse_distance(eviction_packet) : UINT64_MAX;
+                    if (predicted_distance <= 1) {
                         fill_packet->reuse_distance = UINT64_MAX;
                     } else {
-                        fill_packet->reuse_distance = cachesim::instCount + predictor->get_reuse_distance(eviction_packet);
+                        fill_packet->reuse_distance = cachesim::instCount + predicted_distance;
                     }
                     fill_packet->next_reuse = eviction_packet->next_reuse;
                     eviction_packet->clear();
@@ -1249,7 +1262,7 @@ int access_multi_level(std::vector<BaseCache*> &cache,
                         share_llc_history(fill_packet, curr_cache_block_size);
                     cache[i]->handle_fill_blocks(fill_packet, eviction_packet);
 
-                    if (eviction_packet->blocks.size() > 0) {
+                    if (predictor && eviction_packet->blocks.size() > 0) {
                         predictor->update_eviction(eviction_packet);
                     }
                 } else {
@@ -1282,6 +1295,7 @@ int access_multi_level(std::vector<BaseCache*> &cache,
     // A store that did not already invalidate the other copies (it hit privately, or no copy existed then): the
     // protocol decides the upgrade (e.g. S -> M invalidates the other copies).
     if (coherent && !is_read && !write_invalidated) {
+        cachesim::OtherCoresGuard others(core_id);
         line_copies(core_id, coh_line, coh_word, holders, copies);
         const coh::Decision d = proto->decide(coh::Event::STORE, copies, cache[0]->snoop_state(coh_line));
         for (size_t h = 0; h < holders.size(); ++h) {
@@ -1313,6 +1327,7 @@ int access_multi_level(std::vector<BaseCache*> &cache,
     }
 
     if (hit_at_level == num_levels && cachesim::all_caches.size() > cache.size()) {
+        cachesim::OtherCoresGuard others(core_id);   // scans every cache
         ++cachesim::memory_misses;
         const uint64_t word = align_address(address, 8);
         if (!cachesim::orphan_words.empty() && cachesim::orphan_words.erase(word))
@@ -1323,7 +1338,8 @@ int access_multi_level(std::vector<BaseCache*> &cache,
                 break;
             }
     }
-    count_pc_hub(pc, degree, avg_degree, hit_at_level);
+    if (cachesim::PC_HUB_STATS)
+        count_pc_hub(pc, degree, avg_degree, hit_at_level);
 
     // L1D hit: we assume the CPU has an IPC of 1 on cache hit, already
     // accounted for in processCPU. Otherwise charge each level the access
@@ -1357,8 +1373,10 @@ int access_multi_level(std::vector<BaseCache*> &cache,
         t += sc;
     }
     access_packet->event_time = t;   // data back at the core
-    if (cachesim::SHARED_LLC_HISTORY && !cachesim::history_leaving.empty())
+    if (cachesim::SHARED_LLC_HISTORY && !cachesim::history_leaving.empty()) {
+        cachesim::OtherCoresGuard others(core_id);   // scans every cache
         forget_llc_history();
+    }
     // Dirty lines that left the hierarchy during this access: one 64B write each (once per line per access), at
     // the access's completion time - they do not delay the core.
     if (!cachesim::pending_writebacks.empty()) {
@@ -1371,6 +1389,46 @@ int access_multi_level(std::vector<BaseCache*> &cache,
     if (cachesim::DEBUG_TIMING)
         fmt::print("TIME {:#x} done @{}\n", access_packet->address, t);
     return hit_at_level;
+}
+
+bool l1_hit_fast(std::vector<BaseCache*>& cache, PacketPtr access_packet, uint64_t address, uint64_t pc, bool is_read,
+                 uint32_t core_id) {
+    BaseCache* l1 = cache[0];
+    if (cache.size() < 2 || l1->get_level() != CacheLevel::L1D || cachesim::L1_AMOEBA || cachesim::DEBUG_TIMING)
+        return false;
+    const uint64_t word = align_address(address, 8), line = align_address(address, CACHELINE_SIZE);
+    if (!l1->holds_word(word))
+        return false;
+    // A store must need no coherence action: the protocol upgrades the line silently (no other copy exists then).
+    const coh::Protocol* proto = cachesim::PROTOCOL.get();
+    const bool coherent = proto && cachesim::core_private.size() > 1 && core_id < cachesim::core_private.size();
+    uint8_t requester_state = coh::INVALID;
+    if (!is_read && coherent) {
+        // (access_multi_level decides a store on the L1D copy's state too)
+        const coh::Decision d = proto->decide(coh::Event::STORE, {}, l1->snoop_state(line));
+        if (d.request)
+            return false;
+        requester_state = d.requester_state;
+    }
+    // As access_multi_level: the access packet, then the L1D lookup.
+    access_packet->clear();
+    access_packet->set_address(address);
+    access_packet->is_read = is_read;
+    access_packet->size = l1->get_block_size(l1->get_set_idx(address));
+    access_packet->aligned_address = align_address(address, access_packet->size);
+    access_packet->pc = pc;
+    access_packet->next_reuse = UINT64_MAX;
+    access_packet->degree = 0;
+    access_packet->avg_degree = 0;
+    const bool hit = l1->try_hit(access_packet);
+    assert(hit);
+    (void)hit;
+    if (!is_read) {
+        l1->mark_dirty(word);
+        if (coherent)
+            l1->snoop_set_state(line, requester_state);
+    }
+    return true;
 }
 #else
 int access_single_level(std::vector<BaseCache*> &cache,

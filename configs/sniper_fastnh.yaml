@@ -1,0 +1,179 @@
+# CacheSim inside Sniper (caching_protocol/type = cachesim), mirroring Sniper's fast_nehalem memory manager as far
+# as two levels allow, to validate the plumbing against `run-sniper -c gainestown -g --caching_protocol/type=fast_nehalem`:
+#   clock 2.66 GHz (gainestown), L1D 32 KB 8-way (64 x 8), no L2 (fast_nehalem: 256 KB, 9 cycles),
+#   LLC 8 MB 16-way (8192 x 16) LRU 64B with a 35-cycle lookup (fast_nehalem L3: 35 cycles),
+#   DRAM fixed 56.4 ns = 150 cycles, no queue, ~no transfer time (fast_nehalem: 150 cycles flat).
+#
+#   [caching_protocol/cachesim] args = "--config <this file> [--replacement-policy ... --cache-block-size 8 ...]"
+# Flags override any value here; --dump-config prints the effective configuration. All keys: configs/default.yaml.
+
+num_cores: 1                         # core ids 0..N-1; L1D and L2 are private per core, the LLC is shared
+# trace: /path/to/trace.xz           # core 0's trace; usually given with --trace
+# traces: [/path/t0.xz, /path/t1.xz] # or one per core by id ('none' = idle)
+# core_apps: [0, 0]                  # address space per core: same id = threads of one program (shared
+                                     # addresses); default 0, 1, 2, ... over the active cores = separate programs
+trace_format: instructions           # champsim | addresses | instructions
+iters: 1
+warmup_instructions: 0
+gen_stats: false
+enable_predictor: false
+
+cpu:
+  frequency: 2660
+  ifetch_buffer_size: 64
+  decode_buffer_size: 32
+  dispatch_buffer_size: 32
+  register_file_size: 128
+  rob_size: 352
+  lq_size: 128
+  sq_size: 72
+  fetch_width: 6
+  decode_width: 6
+  dispatch_width: 6
+  execute_width: 4
+  lq_width: 2
+  sq_width: 2
+  retire_width: 5
+  scheduler_size: 128
+  decode_latency: 1
+  dispatch_latency: 1
+  schedule_latency: 0
+  execute_latency: 0
+
+l1i:
+  frequency: 2660
+  rq_size: 64
+  wq_size: 64
+  pq_size: 32
+  mshr_size: 8
+  latency: 4
+  max_tag_check: 2
+  max_fill: 2
+
+l1d:
+  sets: 64                             # 64B lines with 8B sectors: 32 KB
+  ways: 8
+  amoeba:                            # cachesim_multi: Amoeba-Cache L1D
+    enabled: false
+    fetch: history                   # history | line | oracle
+    keep_llc: false
+    # record: l1_masks.txt
+    # oracle: l1_masks.txt
+  # timing
+  frequency: 2660
+  rq_size: 64
+  wq_size: 64
+  pq_size: 8
+  mshr_size: 16
+  latency: 5
+  max_tag_check: 2
+  max_fill: 2
+
+l2:
+  enabled: false                     # sectored, exclusive, LRU
+  sets: 1024
+  ways: 16
+  latency: 11
+
+llc:
+  sets: 8192                         # 8 MB
+  ways: 16                          # in 64B ways; smaller blocks are sized iso-area
+  block_size: 64                     # 64 | 8
+  replacement_policy: lru            # lru hru hrupp phru phrupp hub_oracle srrip drrip prrip ship_pc ship_mem
+                                     # belady hrrip hawkeye hub_hawkeye grasp popt amoeba
+  insertion_policy: exclusive
+  no_iso_area: false
+  tag_bdi:                           # Base+Delta tags for iso-area 8B sets (bases 0 = off)
+    bases: 8
+    delta: 10
+    unconstrained: false
+  amoeba:
+    insert: span                     # span | line
+    words: 0                         # debug override of words per set (0 = iso-area)
+    free_tags: false
+  popt:
+    elem_size: 4
+    # graph_dir: /path/to/graphs
+    # matrix_dir: data/popt
+  ghost_cache:
+    enabled: false
+    size: 32
+    min_serviced: 1
+  # timing
+  frequency: 2660
+  rq_size: 32
+  wq_size: 32
+  pq_size: 32
+  mshr_size: 64
+  latency: 71                        # lookup = (latency-1)/2 = 35 cycles
+  max_tag_check: 1
+  max_fill: 1
+
+set_dueling:                         # 8B LLC only; off for 64B and several policies
+  enabled: false
+  mode: psel                         # psel | ztest | ztest-ratio
+  num_duels: 64
+  period: 1000000
+  psel_max: 4096
+  psel_threshold: 2048
+  # psel_hysteresis: 512             # default psel_max / 8
+  conf_epoch: 10000
+  conf_max: 1
+  conf_margin: 2048
+  z_threshold: 2.0
+  window_size: 1600
+  window_z_threshold: 2.5
+  log_metrics: false
+
+memory:
+  # DRAM timing: simple (default) = the original formula (no queue, no writebacks); sniper = Sniper's
+  # constant DRAM model (fixed latency + 64B transfer at per-controller bandwidth + queue delay; 64B
+  # writebacks occupy the queue); with detailed_dram our bank/row latency replaces the fixed latency.
+  # The sniper parameters below only apply with model: sniper.
+  model: sniper
+  latency_ns: 56.4                   # 150 cycles at 2.66 GHz (fast_nehalem)
+  per_controller_bandwidth: 100000   # GB/s: ~0 transfer time (fast_nehalem has none)
+  num_controllers: -1                # -1: one controller every controllers_interleaving cores
+  controllers_interleaving: 0        # 0: one controller per core (base.cfg)
+  home_lookup_param: 6               # lines interleave across controllers every 2^6 = 64B
+  queue_enabled: false               # fast_nehalem: no queueing
+  queue_model: history_list          # history_list | windowed_mg1 | basic | contention
+  detailed_dram: false
+  frequency: 1600
+  data_rate: 3200
+  channels: 1
+  ranks: 1
+  bankgroups: 8
+  banks: 4
+  bank_rows: 65536
+  bank_columns: 1024
+  channel_width: 8
+  wq_size: 64
+  rq_size: 64
+  tCAS: 24
+  tRCD: 24
+  tRP: 24
+  tRAS: 52
+  refresh_period: 32
+  refreshes_per_period: 8192
+
+queue_model:                         # Sniper queue_model/* parameters
+  history_list:
+    max_list_size: 100
+    analytical_model_enabled: true
+  windowed_mg1:
+    window_size: 1000                # ns
+  basic:
+    moving_avg_enabled: true
+    moving_avg_window_size: 1024
+    moving_avg_type: arithmetic_mean # arithmetic_mean | geometric_mean | median
+
+debug:
+  all: false
+  llc: false
+  l1: false
+  replacement_policy: false
+  tag_bdi: false
+  ghost_cache: false
+  start: 0
+  end: 10000000

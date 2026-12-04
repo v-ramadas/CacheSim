@@ -855,11 +855,35 @@ struct ArrivalOrder {
 };
 namespace cachesim { inline ArrivalOrder llc_order; }
 
+// Embedding (src/embed.cc): cores run on concurrent host threads; each core's private caches are guarded by that
+// core's lock (its L1D hits run under it alone, l1_hit_fast), everything else by a global lock. access_multi_level
+// reads and changes OTHER cores' private caches only inside OtherCoresGuard regions, which take those cores' locks
+// through these hooks. Standalone: null, no-op.
+namespace cachesim {
+    inline void (*LOCK_OTHER_CORES)(uint32_t core) = nullptr;
+    inline void (*UNLOCK_OTHER_CORES)(uint32_t core) = nullptr;
+    inline bool PC_HUB_STATS = true;   // count_pc_hub (embedded: off - no degrees, and a global map)
+    struct OtherCoresGuard {
+        uint32_t core;
+        explicit OtherCoresGuard(uint32_t c) : core(c) { if (LOCK_OTHER_CORES) LOCK_OTHER_CORES(core); }
+        ~OtherCoresGuard() { if (UNLOCK_OTHER_CORES) UNLOCK_OTHER_CORES(core); }
+        OtherCoresGuard(const OtherCoresGuard&) = delete;
+        OtherCoresGuard& operator=(const OtherCoresGuard&) = delete;
+    };
+}
+
 // Both return the index of the level that hit (cache.size() = memory).
 #ifdef MULTI_LEVEL
 int access_multi_level(std::vector<BaseCache*> &cache,
             PacketPtr access_packet, PacketPtr eviction_packet, PacketPtr fill_packet, PacketPtr invalidation_packet,
             SparsityPredictor* predictor, uint64_t address, uint64_t pc, bool is_read, uint64_t next_reuse, uint64_t degree, float avg_degree, uint64_t issue_time = 0, uint32_t core_id = 0);
+// An L1D hit that needs nothing outside this core's private caches: a read of a word the L1D holds, or a store to a
+// word it holds in a state the protocol upgrades silently (MESI E/M, MSI M; any state without coherence). Does
+// exactly what access_multi_level does for such a hit (try_hit, dirty bit, coherence state) except the per-access
+// global work: the set-dueling check (runs at the next full access), processCPU (the caller accounts the cycle)
+// and count_pc_hub. Returns false, changing nothing, if the access is not such a hit.
+bool l1_hit_fast(std::vector<BaseCache*>& cache, PacketPtr access_packet, uint64_t address, uint64_t pc, bool is_read,
+                 uint32_t core_id);
 #else
 int access_single_level(std::vector<BaseCache*> &cache,
             PacketPtr access_packet, PacketPtr eviction_packet, PacketPtr fill_packet, PacketPtr invalidation_packet,
