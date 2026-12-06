@@ -181,6 +181,9 @@ int main(int argc, char** argv) {
         fmt::print("System: demand misses served by DRAM {} | of which another core's private cache held the word {} ({:.2f}%)\n",
                    cachesim::memory_misses, cachesim::memory_misses_held_elsewhere,
                    cachesim::memory_misses ? 100.0 * cachesim::memory_misses_held_elsewhere / cachesim::memory_misses : 0.0);
+        fmt::print("System: LLC dirty evictions: full-line {} | partial-line {} | line-writeback {} (siblings cleaned {})\n",
+                   cachesim::llc_wb_full, cachesim::llc_wb_partial, cachesim::LLC_LINE_WRITEBACK ? "on" : "off",
+                   cachesim::llc_wb_siblings_cleaned);
         const auto& o = cachesim::llc_order;
         fmt::print("System: LLC arrival order: demand accesses {} | out of time order {} ({:.2f}%) | late by mean {:.1f} "
                    "max {} cycles\n", o.accesses, o.out_of_order, o.accesses ? 100.0 * o.out_of_order / o.accesses : 0.0,

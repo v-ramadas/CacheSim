@@ -249,6 +249,9 @@ void finish() {
                    cachesim::PROTOCOL->name(), c.c2c_reads, c.c2c_writes, c.downgrades, c.upgrades, c.invalidated_copies,
                    c.shared_victims_dropped, c.violations);
     }
+    fmt::print("System: LLC dirty evictions: full-line {} | partial-line {} | line-writeback {} (siblings cleaned {})\n",
+               cachesim::llc_wb_full, cachesim::llc_wb_partial, cachesim::LLC_LINE_WRITEBACK ? "on" : "off",
+               cachesim::llc_wb_siblings_cleaned);
     const auto& o = cachesim::llc_order;
     fmt::print("System: instructions {} | LLC arrival order: demand accesses {} | out of time order {} ({:.2f}%) | "
                "late by mean {:.1f} max {} cycles\n", total_instructions, o.accesses, o.out_of_order,

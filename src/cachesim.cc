@@ -1382,6 +1382,8 @@ int access_multi_level(std::vector<BaseCache*> &cache,
     }
     // Dirty lines that left the hierarchy during this access: one 64B write each (once per line per access), at
     // the access's completion time - they do not delay the core.
+    if (!cachesim::pending_llc_wb_masks.empty())
+        cachesim::count_llc_writebacks();
     if (!cachesim::pending_writebacks.empty()) {
         auto& wb = cachesim::pending_writebacks;
         for (size_t k = 0; k < wb.size(); k++)

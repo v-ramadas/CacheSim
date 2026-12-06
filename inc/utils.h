@@ -339,6 +339,33 @@ typedef Packet *PacketPtr;
 // set breakdown/merge, Amoeba words dropped); access_multi_level writes each back (64B) when the access completes.
 namespace cachesim { inline std::vector<uint64_t> pending_writebacks; }
 
+// --llc-line-writeback: when a dirty 8B (sub-line) LLC block is evicted, the dirty blocks of the same 64B line in that
+// set go out in the same 64B write and are marked clean; they stay cached with their replacement state. Without it,
+// each dirty block of a line costs its own 64B write when it leaves. Writebacks are also counted as full-line (all 8
+// words dirty: no read-modify-write with ECC) or partial.
+namespace cachesim {
+    inline bool LLC_LINE_WRITEBACK = false;
+    inline uint64_t llc_wb_full = 0, llc_wb_partial = 0, llc_wb_siblings_cleaned = 0;
+    // (line, dirty-word mask) of each dirty LLC block retired during the current access; the writebacks are merged
+    // per line per access (as pending_writebacks is), so one 64B write is counted per line.
+    inline std::vector<std::pair<uint64_t, uint8_t>> pending_llc_wb_masks;
+    inline void count_llc_writebacks() {
+        auto& m = pending_llc_wb_masks;
+        for (size_t k = 0; k < m.size(); k++) {
+            bool first = true;
+            uint8_t mask = 0;
+            for (size_t j = 0; j < m.size() && first; j++)
+                if (m[j].first == m[k].first) {
+                    if (j < k) first = false;
+                    else mask |= m[j].second;
+                }
+            if (first)
+                ++(mask == 0xff ? llc_wb_full : llc_wb_partial);
+        }
+        m.clear();
+    }
+}
+
 // --shared-llc-history (diagnostic): copies of one block in different cores' private caches (no coherence) each
 // carry their own LLC round-trip count (serviced_from_llc), which PHRU uses to find hubs. With this on, a block
 // inserted into the LLC takes the largest count any copy has had (table keyed by block), and the entry is dropped

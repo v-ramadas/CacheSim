@@ -108,6 +108,7 @@ static const std::vector<std::pair<std::string, std::string>> kKeys = {
     {"debug.timing",                   "debug-timing"},
     {"debug.check_invariants",         "check-invariants"},
     {"debug.shared_llc_history",       "shared-llc-history"},
+    {"memory.llc_line_writeback",      "llc-line-writeback"},
     {"coherence.protocol",             "coherence"},
     {"coherence.snoop_cycles",         "snoop-cycles"},
     {"coherence.serviced_from_c2c",    "serviced-from-c2c"},

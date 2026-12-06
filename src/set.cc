@@ -531,8 +531,23 @@ void Set::print_reuse_by_degree(const char* name) {
 void Set::retire_way(uint64_t way_idx) {
     if (level != CacheLevel::LLC || !valid[way_idx])
         return;
-    if (dirty_words[way_idx] && ways[way_idx] != UINT64_MAX)   // dirty data leaves the hierarchy: write it back
-        cachesim::pending_writebacks.push_back(align_address(ways[way_idx], CACHELINE_SIZE));
+    if (dirty_words[way_idx] && ways[way_idx] != UINT64_MAX) {   // dirty data leaves the hierarchy: write it back
+        const uint64_t line = align_address(ways[way_idx], CACHELINE_SIZE);
+        uint8_t mask = dirty_words[way_idx];
+        // --llc-line-writeback: the line's other dirty blocks (always in this set: the index is the 64B line's) ride
+        // along in the same write and become clean.
+        if (cachesim::LLC_LINE_WRITEBACK && block_size < CACHELINE_SIZE)
+            for (uint64_t w = 0; w < dirty_words.size(); w++)
+                if (w != way_idx && valid[w] && dirty_words[w] && ways[w] != UINT64_MAX &&
+                    align_address(ways[w], CACHELINE_SIZE) == line) {
+                    mask |= dirty_words[w];
+                    dirty_words[w] = 0;
+                    dirty[w] = false;
+                    ++cachesim::llc_wb_siblings_cleaned;
+                }
+        cachesim::pending_llc_wb_masks.push_back({line, mask});
+        cachesim::pending_writebacks.push_back(line);
+    }
     if (cachesim::SHARED_LLC_HISTORY && ways[way_idx] != UINT64_MAX)
         cachesim::history_leaving.push_back({ways[way_idx], block_size});
     record_reuse(degree[way_idx], avg_degree[way_idx], serviced_from_llc[way_idx]);
