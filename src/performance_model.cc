@@ -3,13 +3,13 @@
 #include <cstdio>
 #include <cstdlib>
 
-// Debug (2026-12-04): CACHESIM_DRAM_LOG=<file> records every DRAM request as 4 x uint64 {pkt_time fs, controller,
-// queue delay fs, (core << 1) | is_write}; CACHESIM_DRAM_LOG_MAX caps the count (default 10M). Off when unset.
+// Debug (2026-12-04): CACHESIM_DRAM_LOG=<file> records every DRAM request as 5 x uint64 {pkt_time fs, controller,
+// queue delay fs, (core << 1) | is_write, address}; CACHESIM_DRAM_LOG_MAX caps the count (default 10M). Off when unset.
 namespace {
 FILE* dram_log = nullptr;
 uint64_t dram_log_left = 0;
 bool dram_log_init = false;
-void log_dram(uint64_t pkt_time, uint64_t ctrl, uint64_t qdelay, uint32_t core, bool is_write) {
+void log_dram(uint64_t pkt_time, uint64_t ctrl, uint64_t qdelay, uint32_t core, bool is_write, uint64_t address) {
     if (!dram_log_init) {
         dram_log_init = true;
         if (const char* f = std::getenv("CACHESIM_DRAM_LOG")) {
@@ -19,7 +19,7 @@ void log_dram(uint64_t pkt_time, uint64_t ctrl, uint64_t qdelay, uint32_t core, 
         }
     }
     if (!dram_log || !dram_log_left) return;
-    uint64_t rec[4] = {pkt_time, ctrl, qdelay, (uint64_t(core) << 1) | (is_write ? 1 : 0)};
+    uint64_t rec[5] = {pkt_time, ctrl, qdelay, (uint64_t(core) << 1) | (is_write ? 1 : 0), address};
     std::fwrite(rec, sizeof rec, 1, dram_log);
     if (--dram_log_left == 0) { std::fclose(dram_log); dram_log = nullptr; }
 }
@@ -252,7 +252,7 @@ void PerformanceModel::processMemory(const uint64_t address, uint64_t now_cycles
     } else {
         latency = ctrl.getAccessLatency(pkt_time, 64);
     }
-    log_dram(pkt_time, sniper_dram.home(address), ctrl.last_queue_delay, core, false);
+    log_dram(pkt_time, sniper_dram.home(address), ctrl.last_queue_delay, core, false, address);
     sniper_dram.reads++;
     sniper_dram.read_latency_sum += latency;
     sniper_dram.read_queue_sum += ctrl.last_queue_delay;
@@ -273,7 +273,7 @@ void PerformanceModel::writebackMemory(const uint64_t address, uint64_t now_cycl
         ctrl.getQueueAndTransfer(pkt_time, 64);
     else
         ctrl.getAccessLatency(pkt_time, 64);
-    log_dram(pkt_time, sniper_dram.home(address), ctrl.last_queue_delay, core, true);
+    log_dram(pkt_time, sniper_dram.home(address), ctrl.last_queue_delay, core, true, address);
     sniper_dram.writes++;
     sniper_dram.write_queue_sum += ctrl.last_queue_delay;
 }
