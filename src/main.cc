@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "cachesim.h"
 #include "yaml_config.h"
 #include "core.h"
@@ -181,9 +182,6 @@ int main(int argc, char** argv) {
         fmt::print("System: demand misses served by DRAM {} | of which another core's private cache held the word {} ({:.2f}%)\n",
                    cachesim::memory_misses, cachesim::memory_misses_held_elsewhere,
                    cachesim::memory_misses ? 100.0 * cachesim::memory_misses_held_elsewhere / cachesim::memory_misses : 0.0);
-        fmt::print("System: LLC dirty evictions: full-line {} | partial-line {} | line-writeback {} (siblings cleaned {})\n",
-                   cachesim::llc_wb_full, cachesim::llc_wb_partial, cachesim::LLC_LINE_WRITEBACK ? "on" : "off",
-                   cachesim::llc_wb_siblings_cleaned);
         const auto& o = cachesim::llc_order;
         fmt::print("System: LLC arrival order: demand accesses {} | out of time order {} ({:.2f}%) | late by mean {:.1f} "
                    "max {} cycles\n", o.accesses, o.out_of_order, o.accesses ? 100.0 * o.out_of_order / o.accesses : 0.0,
@@ -191,6 +189,47 @@ int main(int argc, char** argv) {
         fmt::print("System: cycles {} (latest core clock) | schedule steps {} switches {} max clock skew {} cycles "
                    "mean {:.1f} | barriers {}\n", end, sched.steps, sched.switches, sched.max_skew, sched.mean_skew(),
                    sched.barriers);
+    }
+    fmt::print("System: LLC dirty evictions: full-line {} | partial-line {} | line-writeback {} (siblings cleaned {})\n",
+               cachesim::llc_wb_full, cachesim::llc_wb_partial, cachesim::LLC_LINE_WRITEBACK ? "on" : "off",
+               cachesim::llc_wb_siblings_cleaned);
+    if (cachesim::llc_occ_samples) {
+        // mean share of LLC capacity (8B words) per (PC, class, reused), largest first; then per class
+        const double cap = (double)cachesim::llc_occ_capacity;
+        static const char* cn[3] = {"regular", "hub", "non-hub"};
+        std::vector<std::pair<uint64_t, std::tuple<uint64_t, uint8_t, uint8_t>>> v;
+        uint64_t by_cls[3][2] = {{0, 0}, {0, 0}, {0, 0}}, used = 0;
+        for (const auto& [k, n] : cachesim::llc_occ) {
+            v.push_back({n, k});
+            by_cls[std::get<1>(k)][std::get<2>(k)] += n;
+            used += n;
+        }
+        std::sort(v.rbegin(), v.rend());
+        fmt::print("LLC occupancy: {} samples every {} instructions | valid {:.2f}% of capacity\n",
+                   cachesim::llc_occ_samples, cachesim::LLC_OCC_PERIOD, 100.0 * used / cap);
+        for (int c = 0; c < 3; c++)
+            fmt::print("LLC occupancy class {}: reused {:.2f}% | not reused {:.2f}%\n", cn[c],
+                       100.0 * by_cls[c][1] / cap, 100.0 * by_cls[c][0] / cap);
+        for (size_t i = 0; i < v.size() && i < 20; i++) {
+            const auto& [n, k] = v[i];
+            fmt::print("LLC occupancy PC {:#x} {} {}: {:.2f}%\n", std::get<0>(k), cn[std::get<1>(k)],
+                       std::get<2>(k) ? "reused" : "not-reused", 100.0 * n / cap);
+        }
+        // sub-line LLC: resident 8B pieces per 64B line, by the classes of the line's blocks
+        static const char* ln[4] = {"regular", "hub", "non-hub", "hub+non-hub"};
+        uint64_t nlines_all = 0;
+        for (int c = 0; c < 4; c++) for (int k = 1; k <= 8; k++) nlines_all += cachesim::llc_occ_lines[c][k];
+        if (nlines_all) {
+            for (int c = 0; c < 4; c++) {
+                uint64_t n = 0, pieces = 0;
+                for (int k = 1; k <= 8; k++) { n += cachesim::llc_occ_lines[c][k]; pieces += k * cachesim::llc_occ_lines[c][k]; }
+                if (!n) continue;
+                fmt::print("LLC lines {}: {:.2f}% of capacity in {:.1f} lines/sample, mean pieces {:.2f} | pieces 1..8:", ln[c],
+                           100.0 * pieces / cap, (double)n / cachesim::llc_occ_samples, (double)pieces / n);
+                for (int k = 1; k <= 8; k++) fmt::print(" {:.1f}%", 100.0 * cachesim::llc_occ_lines[c][k] / n);
+                fmt::print("\n");
+            }
+        }
     }
     cachesim_system::print_policy_stats(o, h);
     print_pc_hub_stats(level_names, PC_HUB_TOP_N);

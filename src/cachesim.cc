@@ -1384,6 +1384,12 @@ int access_multi_level(std::vector<BaseCache*> &cache,
     // the access's completion time - they do not delay the core.
     if (!cachesim::pending_llc_wb_masks.empty())
         cachesim::count_llc_writebacks();
+    if (cachesim::LLC_OCC_PERIOD && cachesim::instCount >= cachesim::llc_occ_next) {
+        for (BaseCache* c : cache)
+            if (c->get_level() == CacheLevel::LLC) { c->sample_occupancy(); break; }
+        ++cachesim::llc_occ_samples;
+        cachesim::llc_occ_next = cachesim::instCount + cachesim::LLC_OCC_PERIOD;
+    }
     if (!cachesim::pending_writebacks.empty()) {
         auto& wb = cachesim::pending_writebacks;
         for (size_t k = 0; k < wb.size(); k++)

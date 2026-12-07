@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 #include <vector>
+#include <map>
+#include <tuple>
 #include <unordered_map>
 #include <fmt/chrono.h>
 #include <fmt/core.h>
@@ -338,6 +340,18 @@ typedef Packet *PacketPtr;
 // Lines with dirty data that left the hierarchy during the current access (LLC victims, blocks the LLC declined,
 // set breakdown/merge, Amoeba words dropped); access_multi_level writes each back (64B) when the access completes.
 namespace cachesim { inline std::vector<uint64_t> pending_writebacks; }
+
+// --llc-occupancy-sample N (diagnostic): every N instructions (all cores together), count the LLC's resident 8B words
+// by (inserting PC, data class, reused). Data class from the trace's hubs.py labels, as the PC hub stats: 0 regular
+// (PCAvgDegree 0), 1 hub (is_hub_node), 2 non-hub; reused = the block has been served by the LLC before
+// (serviced_from_llc > 0). Sums over samples; printed at the end as the mean share of LLC capacity.
+namespace cachesim {
+    inline uint64_t LLC_OCC_PERIOD = 0, llc_occ_next = 0, llc_occ_samples = 0, llc_occ_capacity = 0;
+    inline std::map<std::tuple<uint64_t, uint8_t, uint8_t>, uint64_t> llc_occ;
+    // Sub-line (8B) LLC only: per sample, every resident 64B line by its blocks' classes (0 regular only, 1 hub only,
+    // 2 non-hub only, 3 hub + non-hub) and number of resident 8B pieces (1-8): llc_occ_lines[class][pieces].
+    inline uint64_t llc_occ_lines[4][9] = {};
+}
 
 // --llc-line-writeback: when a dirty 8B (sub-line) LLC block is evicted, the dirty blocks of the same 64B line in that
 // set go out in the same 64B write and are marked clean; they stay cached with their replacement state. Without it,

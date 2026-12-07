@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "cachesim.h"
 #include "msl/bits.h"
 #include <cassert>
@@ -1182,4 +1183,36 @@ bool Set::mark_dirty(uint64_t word) {
 bool Set::holds_word(uint64_t word) const {
     uint64_t way_idx = find_way(align_address(word, block_size));
     return way_idx < tags.size() && valid[way_idx];
+}
+
+void Set::sample_occupancy() const {
+    const uint64_t words = block_size / 8;
+    for (uint64_t w = 0; w < valid.size(); w++) {
+        cachesim::llc_occ_capacity += words;
+        if (!valid[w] || ways[w] == UINT64_MAX)
+            continue;
+        const uint8_t cls = avg_degree[w] == 0.0f ? 0 : (is_hub_node[w] ? 1 : 2);
+        cachesim::llc_occ[{pc[w], cls, serviced_from_llc[w] > 0 ? 1 : 0}] += words;
+    }
+    if (block_size >= CACHELINE_SIZE)
+        return;
+    // resident pieces per 64B line, by the classes of its blocks
+    std::vector<std::pair<uint64_t, uint8_t>> lines;   // (line, class bit: 1 regular, 2 hub, 4 non-hub)
+    for (uint64_t w = 0; w < valid.size(); w++)
+        if (valid[w] && ways[w] != UINT64_MAX)
+            lines.push_back({align_address(ways[w], CACHELINE_SIZE),
+                             uint8_t(avg_degree[w] == 0.0f ? 1 : (is_hub_node[w] ? 2 : 4))});
+    std::sort(lines.begin(), lines.end());
+    for (size_t i = 0; i < lines.size();) {
+        size_t j = i;
+        uint8_t bits = 0;
+        uint64_t pieces = 0;
+        for (; j < lines.size() && lines[j].first == lines[i].first; j++) {
+            bits |= lines[j].second;
+            pieces += block_size / 8;
+        }
+        const int cls = (bits & 6) == 6 ? 3 : (bits & 2) ? 1 : (bits & 4) ? 2 : 0;
+        ++cachesim::llc_occ_lines[cls][std::min<uint64_t>(pieces, 8)];
+        i = j;
+    }
 }

@@ -299,6 +299,7 @@ class Set {
     // Writeback tracking: mark the 8B word dirty if this set holds it (false if it does not); does it hold it.
     bool mark_dirty(uint64_t word);
     bool holds_word(uint64_t word) const;
+    void sample_occupancy() const;   // --llc-occupancy-sample: add resident 8B words to cachesim::llc_occ
     // Every 8B word this set holds: each valid way covers block_size bytes from its block address.
     void collect_words(std::vector<uint64_t>& out) const {
         for (size_t i = 0; i < ways.size(); ++i)
@@ -489,6 +490,8 @@ class BaseCache {
 
     virtual void print_mpki_curve(uint64_t inst_count) = 0;
     virtual void print_stats(uint64_t inst_count, std::string tracename) = 0;
+    // --llc-occupancy-sample: add this cache's resident 8B words to cachesim::llc_occ (Set-based caches only).
+    virtual void sample_occupancy() const {}
     virtual void print_reuse_distance() = 0;
 
     virtual InsertionPolicy get_insertion_policy() const = 0;
@@ -733,6 +736,11 @@ class Cache: public BaseCache {
     void incr_partial_misses(uint64_t num_misses) { partial_misses[num_misses]++; }
     std::vector<uint64_t> get_partial_misses() const {return partial_misses;}
     const std::vector<uint64_t>& get_ways(uint64_t set_idx) const {return sets.at(set_idx)->get_ways();}
+    void sample_occupancy() const override {
+        if constexpr (std::is_same_v<T, Set>)
+            for (const auto& [idx, set] : sets)
+                set->sample_occupancy();
+    }
     void collect_words(std::vector<uint64_t>& out) const {
         for (const auto& [idx, set] : sets)
             set->collect_words(out);
