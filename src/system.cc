@@ -153,6 +153,12 @@ void add_options(CLI::App& app, Options& o) {
     app.add_option("--popt-graph-dir", POPT::graph_dir, "popt: directory with <G>.<order>.sg or <G>/<G>.<order>.sg, for kernels P-OPT handles with matrices built from the graph (sssp, bc, bfs, cc); also searched: ../gapbs_traces/inputs/<G>, <bin>/../../gapbs_traces/inputs/<G>");
     app.add_option("--popt-matrix-dir", POPT::matrix_dir, "popt: directory holding <G>.<order>[.wd].popt Rereference Matrices (tools/popt_matrix.cc); also searched: data/popt, <bin>/../data/popt");
     yaml_config::add_timing_options(app);
+    // An option or flag given more than once takes the last value instead of failing the parse, so a caller can
+    // append overrides to a base command line (Sniper cs_*.cfg args + flex run.sh cs="..."). List options
+    // (--traces, --core-apps, ...) are unchanged: they keep every value.
+    for (CLI::Option* opt : app.get_options())
+        if (opt->get_items_expected_max() <= 1)
+            opt->multi_option_policy(CLI::MultiOptionPolicy::TakeLast);
 }
 
 bool configure(Options& o) {
