@@ -17,8 +17,13 @@ class BasePolicy {
     uint64_t reserved_ways;
     CacheLevel level;
     uint64_t global_clock;
+    // Block size of the set this policy serves: the set's own, not cachesim::BLOCK_SIZE, which under set dueling is
+    // the 8B size even in the 64B sets. 0 until the set sets it (then policies fall back to cachesim::BLOCK_SIZE).
+    uint64_t set_block_size = 0;
+    uint64_t block_size() const { return set_block_size ? set_block_size : cachesim::BLOCK_SIZE; }
 
     public:
+    void set_set_block_size(uint64_t b) { set_block_size = b; }
     BasePolicy() = default;
     virtual ~BasePolicy() = default;
     virtual void init_counter(PacketPtr packet) = 0;

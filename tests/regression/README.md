@@ -17,7 +17,10 @@ against `golden_values.json`'s `static_baselines`. `lru_64b` and `srrip_64b`
 are pure reference data in that file and are never rerun by this script.
 
 **`dueling`** - reruns HRU-8B, PHRU-8B and hub_oracle-8B under both the `psel` and `ztest`
-presets (exact flags below), exact-match diffs against `dueling_baselines`.
+presets (exact flags below), exact-match diffs against `dueling_srrip64_baselines`. Set dueling runs
+SRRIP in the 64B sets and the named policy in the 8B sets (the CacheSim default since 2026-12-09).
+`dueling_baselines` holds the earlier dueling, the same policy at 64B and 8B (e.g. PHRU-64B vs PHRU-8B),
+kept as reference data: never rerun or updated.
 
 **`performance`** - reruns HRU-8B, HRUpp-8B, PHRU-8B, PHRUpp-8B (dueling
 preset via `--dueling-preset`, default `psel`), and reports MPKI gain % and
@@ -73,6 +76,9 @@ testing of this codebase.
     "hru_8b_psel": {...}, "hru_8b_ztest": {...},
     "phru_8b_psel": {...}, "phru_8b_ztest": {...},
     "hub_oracle_8b_psel": {...}, "hub_oracle_8b_ztest": {...}
+  },
+  "dueling_srrip64_baselines": {
+    "hru_8b_psel": {...}, ... (same names: SRRIP-64B vs <policy>-8B)
   },
   "performance_history": {
     "hru_8b_psel": {...}, "hrupp_8b_psel": {...},

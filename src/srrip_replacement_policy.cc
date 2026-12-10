@@ -26,9 +26,9 @@ void SRRIP::hit_update(PacketPtr packet, uint64_t way_idx) {
 
 void SRRIP::fill_update(uint64_t way_idx, uint64_t /*block_idx*/, PacketPtr packet, bool was_accessed) {
 #ifdef MULTI_LEVEL
-    bool split = split_reused_8b && cachesim::BLOCK_SIZE < CACHELINE_SIZE && level == CacheLevel::LLC && packet->serviced_from_llc > 0;
+    bool split = split_reused_8b && block_size() < CACHELINE_SIZE && level == CacheLevel::LLC && packet->serviced_from_llc > 0;
 #else
-    bool split = split_reused_8b && cachesim::BLOCK_SIZE < CACHELINE_SIZE;
+    bool split = split_reused_8b && block_size() < CACHELINE_SIZE;
 #endif
 
     if (packet->from_ghost_cache) {

@@ -755,5 +755,223 @@
         "cycles": 2182662401
       }
     }
+  },
+  "dueling_srrip64_baselines": {
+    "hru_8b_psel": {
+      "as-Skitter": {
+        "mpki": 30.717232,
+        "cycles": 1685576394
+      },
+      "web-BerkStan": {
+        "mpki": 20.100658,
+        "cycles": 449242525
+      },
+      "sx-stackoverflow": {
+        "mpki": 20.279558,
+        "cycles": 2020125157
+      },
+      "cit-Patents": {
+        "mpki": 49.852154,
+        "cycles": 2195543429
+      }
+    },
+    "hru_8b_ztest": {
+      "as-Skitter": {
+        "mpki": 30.689548,
+        "cycles": 1684525798
+      },
+      "web-BerkStan": {
+        "mpki": 20.281918,
+        "cycles": 451657121
+      },
+      "sx-stackoverflow": {
+        "mpki": 20.251354,
+        "cycles": 2018451815
+      },
+      "cit-Patents": {
+        "mpki": 49.861973,
+        "cycles": 2195884203
+      }
+    },
+    "phru_8b_psel": {
+      "as-Skitter": {
+        "mpki": 35.057365,
+        "cycles": 1850633832
+      },
+      "web-BerkStan": {
+        "mpki": 21.202339,
+        "cycles": 463906415
+      },
+      "sx-stackoverflow": {
+        "mpki": 23.040995,
+        "cycles": 2184081730
+      },
+      "cit-Patents": {
+        "mpki": 51.500084,
+        "cycles": 2253108629
+      }
+    },
+    "phru_8b_ztest": {
+      "as-Skitter": {
+        "mpki": 35.050465,
+        "cycles": 1850372936
+      },
+      "web-BerkStan": {
+        "mpki": 21.12392,
+        "cycles": 462902787
+      },
+      "sx-stackoverflow": {
+        "mpki": 23.022293,
+        "cycles": 2182973123
+      },
+      "cit-Patents": {
+        "mpki": 51.541203,
+        "cycles": 2254542817
+      }
+    },
+    "hub_oracle_8b_psel": {
+      "as-Skitter": {
+        "mpki": 29.959875,
+        "cycles": 1656864161
+      },
+      "web-BerkStan": {
+        "mpki": 19.90271,
+        "cycles": 446631773
+      },
+      "sx-stackoverflow": {
+        "mpki": 18.869249,
+        "cycles": 1936465122
+      },
+      "cit-Patents": {
+        "mpki": 49.015987,
+        "cycles": 2166464422
+      }
+    },
+    "hub_oracle_8b_ztest": {
+      "as-Skitter": {
+        "mpki": 29.943321,
+        "cycles": 1656236984
+      },
+      "web-BerkStan": {
+        "mpki": 20.12837,
+        "cycles": 449626697
+      },
+      "sx-stackoverflow": {
+        "mpki": 18.838409,
+        "cycles": 1934636514
+      },
+      "cit-Patents": {
+        "mpki": 49.001514,
+        "cycles": 2165960494
+      }
+    },
+    "hru_8b_psel_uncompressed": {
+      "as-Skitter": {
+        "mpki": 36.62891,
+        "cycles": 1910149756
+      },
+      "web-BerkStan": {
+        "mpki": 21.73534,
+        "cycles": 470719615
+      },
+      "sx-stackoverflow": {
+        "mpki": 24.499971,
+        "cycles": 2270539816
+      },
+      "cit-Patents": {
+        "mpki": 53.293068,
+        "cycles": 2315540848
+      }
+    },
+    "hru_8b_ztest_uncompressed": {
+      "as-Skitter": {
+        "mpki": 36.642639,
+        "cycles": 1910668827
+      },
+      "web-BerkStan": {
+        "mpki": 23.087999,
+        "cycles": 488704363
+      },
+      "sx-stackoverflow": {
+        "mpki": 24.514355,
+        "cycles": 2271391051
+      },
+      "cit-Patents": {
+        "mpki": 53.27372,
+        "cycles": 2314864969
+      }
+    },
+    "phru_8b_psel_uncompressed": {
+      "as-Skitter": {
+        "mpki": 39.715015,
+        "cycles": 2027583729
+      },
+      "web-BerkStan": {
+        "mpki": 22.09873,
+        "cycles": 475547681
+      },
+      "sx-stackoverflow": {
+        "mpki": 26.47171,
+        "cycles": 2387724226
+      },
+      "cit-Patents": {
+        "mpki": 54.556274,
+        "cycles": 2359663121
+      }
+    },
+    "phru_8b_ztest_uncompressed": {
+      "as-Skitter": {
+        "mpki": 39.646019,
+        "cycles": 2024988349
+      },
+      "web-BerkStan": {
+        "mpki": 22.09873,
+        "cycles": 475547681
+      },
+      "sx-stackoverflow": {
+        "mpki": 26.471552,
+        "cycles": 2387713510
+      },
+      "cit-Patents": {
+        "mpki": 54.530167,
+        "cycles": 2358754871
+      }
+    },
+    "hub_oracle_8b_psel_uncompressed": {
+      "as-Skitter": {
+        "mpki": 35.688816,
+        "cycles": 1874548320
+      },
+      "web-BerkStan": {
+        "mpki": 22.725422,
+        "cycles": 483896025
+      },
+      "sx-stackoverflow": {
+        "mpki": 23.612942,
+        "cycles": 2217954080
+      },
+      "cit-Patents": {
+        "mpki": 52.553139,
+        "cycles": 2289814711
+      }
+    },
+    "hub_oracle_8b_ztest_uncompressed": {
+      "as-Skitter": {
+        "mpki": 35.669533,
+        "cycles": 1873818634
+      },
+      "web-BerkStan": {
+        "mpki": 22.513031,
+        "cycles": 481092435
+      },
+      "sx-stackoverflow": {
+        "mpki": 23.557232,
+        "cycles": 2214654051
+      },
+      "cit-Patents": {
+        "mpki": 52.54884,
+        "cycles": 2289665100
+      }
+    }
   }
 }

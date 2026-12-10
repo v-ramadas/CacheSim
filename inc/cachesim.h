@@ -119,6 +119,7 @@ class Set {
         bdi_reset();
         repl_counter = std::unique_ptr<BasePolicy>(create_policy(policy, set_idx, num_ways, level, cache_num_sets(p)));
         assert(repl_counter != nullptr);
+        repl_counter->set_set_block_size(block_size);
         valid.resize(num_ways, false);
         serviced_from_llc.resize(num_ways, 0);
         is_hub_node.resize(num_ways, false);
@@ -311,6 +312,14 @@ class Set {
     uint64_t get_serviced_from_llc(uint64_t idx) const {return serviced_from_llc[idx];}
     uint64_t get_num_invalid() const { return (uint64_t)(std::count(valid.begin(), valid.end(), false));}
     BasePolicy* get_replacement_policy() const { return repl_counter.get(); }
+    // Set dueling, 64B sets SRRIP and 8B sets the command-line policy: a fresh policy object of the other kind at a
+    // block-size switch. Only right after set_breakdown / set_merge, which empty the set, so no replacement state
+    // (SRRIP RRPVs, PHRU timestamps, ...) has to be translated between policies.
+    void replace_policy(ReplacementPolicy policy) {
+        repl_counter = std::unique_ptr<BasePolicy>(create_policy(policy, set_idx, num_ways, level, cache_num_sets(cache)));
+        assert(repl_counter != nullptr);
+        repl_counter->set_set_block_size(block_size);
+    }
 
     bool is_eviction_needed(uint64_t num_ways) const {
         return (get_num_invalid() < num_ways);
@@ -565,6 +574,8 @@ class Cache: public BaseCache {
     std::vector<uint64_t> partial_misses;
     uint64_t PSEL;
     bool is_broken_down = false;
+    // Set dueling: replacement policy of the 64B sets (SRRIP) and of the 8B sets (the command-line policy)
+    ReplacementPolicy policy8 = ReplacementPolicy::LRU, policy64 = ReplacementPolicy::SRRIP;
 
     // Set-dueling confidence estimator (DuelingMode::ZTEST / ZTEST_RATIO):
     // every CONF_EPOCH instructions, compute a z-score comparing Leader64 vs

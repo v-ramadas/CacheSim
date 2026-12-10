@@ -6,7 +6,11 @@ Three run modes:
                 golden_values.json's static_baselines. lru_64b/srrip_64b are
                 pure reference data in that file - this script never runs them.
   dueling     - rerun HRU-8B/PHRU-8B under both the psel and ztest presets,
-                exact-match diff against golden_values.json's dueling_baselines.
+                exact-match diff against golden_values.json's
+                dueling_srrip64_baselines (set dueling with SRRIP in the 64B sets,
+                the CacheSim default since 2026-12-09). dueling_baselines holds
+                the earlier dueling, the same policy at 64B and 8B (e.g. PHRU-64B
+                vs PHRU-8B): reference data now, never rerun or updated.
   performance - rerun HRU-8B/HRUpp-8B/PHRU-8B/PHRUpp-8B (dueling preset
                 configurable via --dueling-preset, default psel), report MPKI
                 gain % and speedup vs LRU-64B/SRRIP-64B (static, never rerun)
@@ -32,6 +36,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]  # .../CacheSim
 BINARY = REPO_ROOT / "bin" / "cachesim_multi"
 TRACE_DIR = Path("/nobackup.1/vishnu/adaptive-cache/pin/pin/traces/hubs/pr_spmv")
 GOLDEN_FILE = Path(__file__).resolve().parent / "golden_values.json"
+# Golden table `dueling` mode checks and updates: set dueling with SRRIP in the 64B sets. "dueling_baselines" (the
+# same policy at 64B and 8B, before SRRIP became the 64B side) stays in the file as reference only.
+DUELING_TABLE = "dueling_srrip64_baselines"
 
 DEFAULT_TRACES = ["as-Skitter", "web-BerkStan", "sx-stackoverflow", "cit-Patents"]
 FULL_TRACES = DEFAULT_TRACES + [
@@ -156,6 +163,7 @@ def load_golden():
             "traces": DEFAULT_TRACES,
             "static_baselines": {},
             "dueling_baselines": {},
+            DUELING_TABLE: {},
             "performance_history": {},
         }
     return json.loads(GOLDEN_FILE.read_text())
@@ -214,21 +222,22 @@ def mode_baseline(golden, traces, do_update):
 
 
 def mode_dueling(golden, traces, do_update):
-    print("=== set-dueling regression: HRU-8B, PHRU-8B, hub_oracle-8B x {psel, ztest} ===")
+    print("=== set-dueling regression: SRRIP-64B vs {HRU, PHRU, hub_oracle}-8B x {psel, ztest} ===")
+    print(f"(against {DUELING_TABLE}; dueling_baselines, the same policy at 64B and 8B, is reference only)")
     any_fail = False
     for name, args in DUELING_CONFIGS.items():
         print(f"\n-- {name} --")
         measured = run_config_all_traces(args, traces)
         for trace in traces:
-            g = golden.get("dueling_baselines", {}).get(name, {}).get(trace)
+            g = golden.get(DUELING_TABLE, {}).get(name, {}).get(trace)
             report = compare(trace, g, measured[trace])
             print(report)
             if "[FAIL]" in report:
                 any_fail = True
         if do_update:
-            golden.setdefault("dueling_baselines", {}).setdefault(name, {})
+            golden.setdefault(DUELING_TABLE, {}).setdefault(name, {})
             for trace in traces:
-                golden["dueling_baselines"][name][trace] = measured[trace]
+                golden[DUELING_TABLE][name][trace] = measured[trace]
     if do_update:
         save_golden(golden)
         print("\nGolden file updated.")

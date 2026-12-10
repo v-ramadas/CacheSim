@@ -1091,6 +1091,7 @@ void Set::set_breakdown(uint64_t new_block_size) {
     breakdown(avg_degree, num_ways, scale_factor, false);
     num_ways = iso_area_new_num_ways;
     get_replacement_policy()->set_breakdown(block_size, new_block_size);
+    get_replacement_policy()->set_set_block_size(new_block_size);
 
 //    for (int way_idx = 0; way_idx < num_ways; way_idx++) {
 //        fmt::print("Set Contents. set {} way {} after breakdown. addr {:#x} repl_counter {} next_reuse {} degree {} avg_degree {:4f}\n",
@@ -1162,6 +1163,7 @@ void Set::set_merge(uint64_t new_block_size) {
     avg_degree.assign(new_num_ways, 0);
 
     get_replacement_policy()->set_merge(block_size, new_block_size, new_num_ways);
+    get_replacement_policy()->set_set_block_size(new_block_size);
 
     num_ways = new_num_ways;
     block_size = new_block_size;

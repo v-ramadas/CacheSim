@@ -54,6 +54,24 @@ enum class ReplacementPolicy {
     Amoeba,
 };
 
+inline const char* policy_name(ReplacementPolicy p) {
+    switch (p) {
+        case ReplacementPolicy::LRU: return "lru";
+        case ReplacementPolicy::HRU: return "hru";
+        case ReplacementPolicy::HRUpp: return "hrupp";
+        case ReplacementPolicy::PHRU: return "phru";
+        case ReplacementPolicy::PHRUpp: return "phrupp";
+        case ReplacementPolicy::HubOracle: return "hub_oracle";
+        case ReplacementPolicy::SRRIP: return "srrip";
+        case ReplacementPolicy::DRRIP: return "drrip";
+        case ReplacementPolicy::PRRIP: return "prrip";
+        case ReplacementPolicy::SHIPPC: return "ship_pc";
+        case ReplacementPolicy::SHIPMem: return "ship_mem";
+        case ReplacementPolicy::HRRIP: return "hrrip";
+        default: return "other";
+    }
+}
+
 // num_sets: the owning cache's set count (Hawkeye picks its sampled sets from it).
 inline BasePolicy* create_policy(ReplacementPolicy policy, uint64_t set_idx, uint64_t num_ways, CacheLevel level, uint64_t num_sets) {
     switch (policy) {

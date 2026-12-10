@@ -56,6 +56,10 @@ Cache<T>::Cache(std::string name, uint64_t _num_sets, uint64_t _num_ways, uint64
         }
     } else {
         if (cachesim::SET_DUELING) { 
+            // The 64B side of the duel is SRRIP (the 64B baseline); the 8B side is the command-line policy
+            policy8 = repl_policy;
+            policy64 = ReplacementPolicy::SRRIP;
+            fmt::print("{}: set dueling, 64B sets SRRIP vs 8B sets {}\n", name, policy_name(policy8));
             uint64_t num_leaders = 2*cachesim::NUM_DUELS;
             uint64_t half_leaders = num_leaders/2;
 
@@ -78,14 +82,14 @@ Cache<T>::Cache(std::string name, uint64_t _num_sets, uint64_t _num_ways, uint64
             for (uint64_t i = 0; i < num_sets; i++) {
                 //if ((i%num_set_chunks == 0) && (((i/num_set_chunks)%2) == 0)) {
                 if (is_leader64[i]) {
-                    sets[i] = std::make_unique<T>(this, num_ways, CACHELINE_SIZE, i, repl_policy, level);
+                    sets[i] = std::make_unique<T>(this, num_ways, CACHELINE_SIZE, i, policy64, level);
                     sets[i]->set_dueling_type(SetDuelingType::Leader64);
                 //} else if ((i%num_set_chunks == 0) && (((i/num_set_chunks)%2) == 1)) {
                 } else if (is_leader8[i]) {
                     sets[i] = std::make_unique<T>(this, iso_area_num_ways, 8, i, repl_policy, level);
                     sets[i]->set_dueling_type(SetDuelingType::Leader8);
                 } else {
-                    sets[i] = std::make_unique<T>(this, num_ways, CACHELINE_SIZE, i, repl_policy, level);
+                    sets[i] = std::make_unique<T>(this, num_ways, CACHELINE_SIZE, i, policy64, level);
                 }
             }
         } else {
@@ -1705,6 +1709,8 @@ void Cache<T>::breakdown(uint64_t block_size) {
     for (uint64_t i = 0; i < num_sets; i++) {
         if (sets[i]->get_dueling_type() == SetDuelingType::Follower) {
             sets[i]->set_breakdown(block_size);    
+            if (policy64 != policy8)
+                sets[i]->replace_policy(policy8);
         }
     }
     fmt::print("Breakdown done\n");
@@ -1719,6 +1725,8 @@ void Cache<T>::merge(uint64_t block_size) {
     for (uint64_t i = 0; i < num_sets; i++) {
         if (sets[i]->get_dueling_type() == SetDuelingType::Follower) {
             sets[i]->set_merge(block_size);
+            if (policy64 != policy8)
+                sets[i]->replace_policy(policy64);
         }
     }
     fmt::print("Merge done\n");
