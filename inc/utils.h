@@ -74,6 +74,9 @@ namespace cachesim {
     extern uint64_t WARMUP_INSTRUCTIONS;
 
     extern bool SET_DUELING;
+    // --rrpv-bits: width of the re-reference counter of SRRIP and the policies built on it (HSRRIP, DRRIP, SHiP,
+    // GRASP, P-OPT); maxRRPV = 2^bits - 1
+    inline uint64_t RRPV_BITS = 2;
     extern int NUM_DUELS;
     extern uint64_t PSEL_MAX;
     extern uint64_t PSEL_THRESHOLD;

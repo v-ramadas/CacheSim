@@ -26,7 +26,7 @@
 #include "prrip_replacement_policy.h"
 #include "ship_replacement_policy.h"
 #include "belady_replacement_policy.h"
-#include "hrrip_replacement_policy.h"
+#include "hsrrip_replacement_policy.h"
 #include "hawkeye_replacement_policy.h"
 #include "hub_hawkeye_replacement_policy.h"
 #include "grasp_replacement_policy.h"
@@ -45,7 +45,7 @@ enum class ReplacementPolicy {
     SHIPPC,
     SHIPMem,
     Belady,
-    HRRIP,
+    HSRRIP,
     Hawkeye,
     HubHawkeye,
     GRASP,
@@ -67,7 +67,7 @@ inline const char* policy_name(ReplacementPolicy p) {
         case ReplacementPolicy::PRRIP: return "prrip";
         case ReplacementPolicy::SHIPPC: return "ship_pc";
         case ReplacementPolicy::SHIPMem: return "ship_mem";
-        case ReplacementPolicy::HRRIP: return "hrrip";
+        case ReplacementPolicy::HSRRIP: return "hsrrip";
         default: return "other";
     }
 }
@@ -97,8 +97,8 @@ inline BasePolicy* create_policy(ReplacementPolicy policy, uint64_t set_idx, uin
             return new SHIPPC(set_idx, num_ways, level);
         case ReplacementPolicy::Belady:
             return new Belady(set_idx, num_ways, level);
-        case ReplacementPolicy::HRRIP:
-            return new HRRIP(set_idx, num_ways, level);
+        case ReplacementPolicy::HSRRIP:
+            return new HSRRIP(set_idx, num_ways, level);
         case ReplacementPolicy::Hawkeye:
             return new Hawkeye(set_idx, num_ways, level, num_sets);
         case ReplacementPolicy::HubHawkeye:

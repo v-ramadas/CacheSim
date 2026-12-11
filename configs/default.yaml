@@ -81,7 +81,7 @@ llc:
   ways: 32                           # in 64B ways; smaller blocks are sized iso-area
   block_size: 64                     # 64 | 8
   replacement_policy: lru            # lru hru hrupp phru phrupp hub_oracle srrip drrip prrip ship_pc ship_mem
-                                     # belady hrrip hawkeye hub_hawkeye grasp popt amoeba
+                                     # belady hsrrip hawkeye hub_hawkeye grasp popt amoeba
   insertion_policy: exclusive
   no_iso_area: false
   tag_bdi:                           # Base+Delta tags for iso-area 8B sets (bases 0 = off)

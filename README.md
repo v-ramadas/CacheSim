@@ -164,7 +164,8 @@ algorithms.
 | `hawkeye` | Hawkeye (OPTgen on num_sets/64 sampled sets + per-PC predictor) |
 | `hub_hawkeye` | Hawkeye + a per-block-address predictor, capped at Hawkeye's predictor budget (2x total) |
 | `grasp` | GRASP (software-marked hub range gets priority) |
-| `hru`, `phru`, `hrrip`, `hub_oracle` | hub-aware policies from this project (`hub_oracle` uses the trace's degree labels) |
+| `hru`, `phru`, `hub_oracle` | hub-aware policies from this project (`hub_oracle` uses the trace's degree labels) |
+| `hsrrip` | hub-aware SRRIP: 2-bit RRPV + a hub bit per block (block serviced from the LLC before); reused lines insert touched blocks at 0, untouched at maxRRPV-2, new lines at maxRRPV-1; victims come from the non-hub blocks first (only they age), hubs only when the set has none |
 | `hrupp`, `phrupp` | non-iso-area upper bounds of `hru` / `phru` |
 | `belady` | Belady's MIN (see below) |
 | `popt` | P-OPT (HPCA'21) from a Rereference Matrix (see below) |

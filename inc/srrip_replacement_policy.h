@@ -20,10 +20,10 @@ class SRRIP : public BasePolicy {
     bool split_reused_8b = true;
 
     public:
-    SRRIP(): maxRRPV(3) {}
+    SRRIP(): maxRRPV((1ULL << cachesim::RRPV_BITS) - 1) {}
 
     SRRIP(uint64_t _set_idx, uint64_t _num_ways, CacheLevel _level):
-        maxRRPV(3) {
+        maxRRPV((1ULL << cachesim::RRPV_BITS) - 1) {
         set_idx = _set_idx;
         num_ways = _num_ways;
         counter.resize(num_ways, maxRRPV);

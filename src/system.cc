@@ -36,7 +36,7 @@ void add_options(CLI::App& app, Options& o) {
         {"ship_pc", ReplacementPolicy::SHIPPC},
         {"ship_mem", ReplacementPolicy::SHIPMem},
         {"belady", ReplacementPolicy::Belady},
-        {"hrrip", ReplacementPolicy::HRRIP},
+        {"hsrrip", ReplacementPolicy::HSRRIP},
         {"hawkeye", ReplacementPolicy::Hawkeye},
         {"hub_hawkeye", ReplacementPolicy::HubHawkeye},
         {"grasp", ReplacementPolicy::GRASP},
@@ -68,6 +68,7 @@ void add_options(CLI::App& app, Options& o) {
     app.add_flag("--enable-predictor", cachesim::ENABLE_PREDICTOR, "Enable predictor (not implemented)");
     app.add_flag("--detailed-dram", performance::DETAILED_DRAM, "Enable detailed DRAM timing model");
     app.add_flag("--set-dueling", cachesim::SET_DUELING, "Enable set dueling");
+    app.add_option("--rrpv-bits", cachesim::RRPV_BITS, "Bits of the re-reference counter of SRRIP and the policies built on it (HSRRIP, DRRIP, SHiP, GRASP, P-OPT): maxRRPV = 2^bits - 1 (default 2; at least 2, HSRRIP inserts at maxRRPV-2)")->check(CLI::Range(2, 8));
     app.add_option("--num-duels", cachesim::NUM_DUELS, "Max Value of PSEL");
     app.add_option("--psel-max", cachesim::PSEL_MAX, "Max Value of PSEL");
     app.add_option("--psel-threshold", cachesim::PSEL_THRESHOLD, "PSEL Threshold value");
@@ -184,9 +185,6 @@ bool configure(Options& o) {
     switch(o.replacement_policy) {
         case ReplacementPolicy::LRU:
             cachesim::SET_DUELING = false;
-            break;
-        case ReplacementPolicy::HRRIP:
-            cachesim::dropBlocks = true;
             break;
         case ReplacementPolicy::HRU:
             cachesim::dropBlocks = true;
