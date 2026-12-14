@@ -18,6 +18,8 @@
 #include <memory>
 #include <cstdlib>
 #include "system.h"
+#include "popt_hooks.h"
+#include "popt_replacement_policy.h"
 
 namespace {
 
@@ -88,8 +90,8 @@ struct StdoutToFile {
 };
 
 bool trace_only(ReplacementPolicy p) {
-    return p == ReplacementPolicy::Belady || p == ReplacementPolicy::GRASP || p == ReplacementPolicy::POPT ||
-           p == ReplacementPolicy::HubOracle;
+    return p == ReplacementPolicy::Belady || p == ReplacementPolicy::GRASP ||
+           (p == ReplacementPolicy::POPT && !POPT::hooks) || p == ReplacementPolicy::HubOracle;
 }
 
 }  // namespace
@@ -118,7 +120,8 @@ static bool init_impl(const std::string& args, uint32_t num_cores, const std::st
         return false;
     }
     if (trace_only(opts.replacement_policy) || cachesim::L1_AMOEBA) {
-        err = "CacheSim: belady, grasp, popt, hub_oracle and --l1-amoeba need trace files; not available embedded";
+        err = "CacheSim: belady, grasp, popt (without --popt-hooks), hub_oracle and --l1-amoeba need trace files; "
+              "not available embedded";
         return false;
     }
     opts.num_cores = num_cores;
@@ -204,6 +207,20 @@ uint64_t access(uint32_t core, uint64_t address, uint64_t pc, bool is_write, uin
     // latency 0): return the time beyond it, so an L1D hit is 0 and a miss is the lower levels' time.
     const uint64_t l1 = PerformanceModel::l1LookupCycles();
     return done > issue + l1 ? (done - issue - l1) * period : 0;
+}
+
+void user(uint32_t core, uint64_t cmd, uint64_t value) {
+    if (!ready || !POPT_HOOK_IS(cmd)) return;
+    // Addresses are translated as access() translates them (application 0: unchanged).
+    if (cmd == POPT_HOOK_ARRAY_BASE) value = translate(value, 0);
+    global_lock.lock();
+    if (cmd == POPT_HOOK_INDEX) {   // once per vertex: no output, so no stdout redirect
+        POPT::hook(core, cmd, value);
+    } else {
+        StdoutToFile redirect(stats_file);   // hook-mode messages (matrix built) go to the stats file
+        POPT::hook(core, cmd, value);
+    }
+    global_lock.unlock();
 }
 
 void finish() {

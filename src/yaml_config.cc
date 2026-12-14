@@ -63,6 +63,8 @@ static const std::vector<std::pair<std::string, std::string>> kKeys = {
     {"llc.popt.elem_size",             "popt-elem-size"},
     {"llc.popt.graph_dir",             "popt-graph-dir"},
     {"llc.popt.matrix_dir",            "popt-matrix-dir"},
+    {"llc.popt.graph",                 "popt-graph"},
+    {"llc.popt.hooks",                 "popt-hooks"},
     {"llc.ghost_cache.enabled",        "use-ghost-cache"},
     {"llc.ghost_cache.size",           "ghost-cache-size"},
     {"llc.ghost_cache.min_serviced",   "ghost-cache-min-serviced"},

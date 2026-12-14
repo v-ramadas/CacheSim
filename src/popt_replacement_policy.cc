@@ -1,4 +1,6 @@
 #include "popt_replacement_policy.h"
+#include "popt_hooks.h"
+#include "popt_matrix_build.h"
 #include "trace_file.h"
 #include "tracer.h"
 #include "defs.h"
@@ -8,6 +10,7 @@
 #include <fstream>
 #include <map>
 #include <unistd.h>
+#include <cstdlib>
 #include "performance_model.h"
 
 bool POPT::load(const std::string& path, bool with_matrix) {
@@ -233,6 +236,112 @@ bool POPT::setup(const std::string& trace_path) {
     return true;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Hook mode (inc/popt_hooks.h)
+
+void POPT::hook_fatal(const std::string& msg) {
+    fmt::print(stderr, "POPT hooks: {}\n", msg);
+    std::fflush(stdout);
+    std::exit(1);
+}
+
+bool POPT::setup_hooks() {
+    if (graph_file.empty()) {
+        fmt::print(stderr, "popt --popt-hooks needs --popt-graph <graph>.sg (the kernel's input)\n");
+        return false;
+    }
+    if (elem_size == 0 || cachesim::BLOCK_SIZE % elem_size != 0) {
+        fmt::print(stderr, "popt: --popt-elem-size {} must divide the {}B block\n", elem_size, cachesim::BLOCK_SIZE);
+        return false;
+    }
+    if (!load_graph(graph_file)) return false;
+    constexpr uint64_t kEpochs = 256, kSub = 128;   // as the HPCA'21 code
+    const uint64_t n = g_n, per_line = cachesim::BLOCK_SIZE / elem_size;
+    hdr = Header{};
+    std::memcpy(hdr.magic, "POPTHK", 7);
+    hdr.num_nodes = n; hdr.num_arcs = g_m; hdr.elem_size = elem_size; hdr.line_size = cachesim::BLOCK_SIZE;
+    hdr.num_epochs = kEpochs; hdr.num_sub = kSub;
+    hdr.epoch_size = (n + kEpochs - 1) / kEpochs; hdr.sub_size = (hdr.epoch_size + kSub - 1) / kSub;
+    // The array's offset inside a block is known only at run time: reserve for the largest column (one extra line).
+    hdr.num_lines = (n + per_line - 1) / per_line + 1;
+    active = true;
+    fmt::print("POPT hooks: graph {} | {} vertices, {} arcs | {}B elements, {}B matrix lines, {} epochs of {} vertices, "
+               "{} sub-epochs of {} | matrix built at the kernel's first POPT_HOOK_WINDOW\n",
+        graph_file, n, g_m, elem_size, hdr.line_size, hdr.num_epochs, hdr.epoch_size, hdr.num_sub, hdr.sub_size);
+    return true;
+}
+
+void POPT::hook_build() {
+    if (irreg_base == 0 || hook_bytes == 0)
+        hook_fatal("POPT_HOOK_WINDOW before POPT_HOOK_ARRAY_BASE / POPT_HOOK_ARRAY_BYTES");
+    if (hook_bytes != g_n * elem_size)
+        hook_fatal(fmt::format("the kernel's array is {} bytes; the graph's {} vertices x {}B elements are {} bytes "
+                               "(wrong --popt-graph or --popt-elem-size?)", hook_bytes, g_n, elem_size, g_n * elem_size));
+    const uint64_t line = cachesim::BLOCK_SIZE, per_line = line / elem_size;
+    const uint64_t align = irreg_base % line;
+    if (align % elem_size != 0)
+        hook_fatal(fmt::format("array at {:#x} is not {}B-aligned", irreg_base, elem_size));
+    const uint64_t off_v = align / elem_size;
+    const int d = (g_directed && hook_csr == 1) ? 1 : 0;   // undirected graphs have one CSR for both directions
+    const uint64_t lines = (g_n + off_v + per_line - 1) / per_line;
+    if (lines > hdr.num_lines) hook_fatal("matrix larger than its reservation");   // cannot happen (one spare line)
+    popt_build_matrix(g_n, g_off[d].data(), g_nb[d].data(), hdr.num_epochs, hdr.num_sub, hdr.epoch_size, hdr.sub_size,
+                      per_line, off_v, lines, matrix);
+    hdr.num_lines = lines;
+    hdr.align_offset = align;
+    irreg_bound = irreg_base + hook_bytes;
+    hook_built = true;
+    fmt::print("POPT hooks: matrix built | irregData {:#x}..{:#x} ({}B into a {}B block), {} lines, CSR: {}\n",
+        irreg_base, irreg_bound, align, line, lines, !g_directed ? "undirected" : d == 1 ? "in-neighbours" : "out-neighbours");
+}
+
+void POPT::hook(uint32_t core, uint64_t cmd, uint64_t value) {
+    if (!hooks || !active) return;
+    switch (cmd) {
+    case POPT_HOOK_ARRAY_BASE:
+        if (value != irreg_base) { irreg_base = value; hook_built = false; }   // re-sent each iteration: rebuild on change only
+        break;
+    case POPT_HOOK_ARRAY_BYTES:
+        if (value != hook_bytes) { hook_bytes = value; hook_built = false; }
+        break;
+    case POPT_HOOK_ELEM_SIZE:
+        if (value != elem_size)
+            hook_fatal(fmt::format("the kernel's elements are {}B, --popt-elem-size is {}", value, elem_size));
+        break;
+    case POPT_HOOK_CSR:
+        if (value > 1) hook_fatal(fmt::format("POPT_HOOK_CSR {} (0: out-neighbours, 1: in-neighbours)", value));
+        if (value != hook_csr) { hook_csr = value; hook_built = false; }
+        break;
+    case POPT_HOOK_WINDOW:
+        if (value) {
+            // A traversal starts: epoch 0's columns are pinned (and streamed in).
+            if (!hook_built) hook_build();
+            stat_windows++;
+            block = 0;
+            cur_col = &matrix[0];
+            nxt_col = hdr.num_epochs > 1 ? &matrix[hdr.num_lines] : nullptr;
+            const uint64_t cols = hdr.num_epochs > 1 ? 2 : 1;
+            stat_streamed_lines += cols * ((hdr.num_lines + 63) / 64);
+            stream_columns(cols);
+            in_window = true;
+        } else {
+            in_window = false;
+        }
+        break;
+    case POPT_HOOK_INDEX:
+        // The HPCA'21 code keeps an index per thread and reads thread 0's at every replacement.
+        if (core != 0) { stat_hook_index_other++; break; }
+        stat_hook_index++;
+        if (in_window && value < hdr.num_nodes) {
+            uint64_t e = value / hdr.epoch_size;
+            set_block(e * hdr.num_sub + (value - e * hdr.epoch_size) / hdr.sub_size);
+        }
+        break;
+    default:
+        hook_fatal(fmt::format("unknown command {:#x}", cmd));
+    }
+}
+
 void POPT::stream_columns(uint64_t columns) {
     // One DRAM access latency (tRCD + tCAS) plus the bytes at peak bandwidth
     // (data rate x channel width x channels), in CPU cycles.
@@ -243,7 +352,9 @@ void POPT::stream_columns(uint64_t columns) {
     if (cpu_mhz <= 0 || mem_mhz <= 0 || bytes_per_us <= 0) return;
     uint64_t latency = (uint64_t)((PerformanceModel::getParam("memory_tRCD") + PerformanceModel::getParam("memory_tCAS")) * cpu_mhz / mem_mhz);
     uint64_t transfer = (uint64_t)std::ceil(columns * hdr.num_lines * cpu_mhz / bytes_per_us);
-    PerformanceModel::addCycles(latency + transfer);
+    // Hook mode (embedded): as the HPCA'21 code, streaming costs reserved capacity only; the cycles are reported, not
+    // charged (CacheSim's own cycle count does not reach the embedder's timing anyway).
+    if (!hooks) PerformanceModel::addCycles(latency + transfer);
     stat_stream_cycles += latency + transfer;
 }
 
@@ -316,6 +427,19 @@ void POPT::print_stats() {
     }
     if (push_mode) { push_print_stats(); return; }
     uint64_t tot = stat_evict_stream + stat_evict_opt;
+    if (hooks) {
+        fmt::print("POPT (hooks) evictions {} | non-irregData first {} ({:.2f}%) | farthest next-ref {} ({:.2f}%), of which "
+                   "SRRIP tie-break {} | next-ref at OPT evictions 0:{} 1:{} 2-126:{} 127+:{}\n",
+            tot, stat_evict_stream, tot ? 100.0 * stat_evict_stream / tot : 0.0, stat_evict_opt,
+            tot ? 100.0 * stat_evict_opt / tot : 0.0, stat_evict_tie,
+            stat_ref_hist[0], stat_ref_hist[1], stat_ref_hist[2], stat_ref_hist[3]);
+        fmt::print("POPT (hooks) windows {} | core-0 indexes {} (others ignored: {}) | epochs entered {} | evictions "
+                   "outside the window (SRRIP) {} | Rereference Matrix lines streamed {} ({:.2f} MB) = {} stop-the-world "
+                   "cycles, not charged | next-ref engine block reads {}\n",
+            stat_windows, stat_hook_index, stat_hook_index_other, stat_epochs, stat_evict_outside, stat_streamed_lines,
+            stat_streamed_lines * 64.0 / (1 << 20), stat_stream_cycles, stat_matrix_reads);
+        return;
+    }
     fmt::print("POPT evictions {} | non-irregData first {} ({:.2f}%) | farthest next-ref {} ({:.2f}%), of which SRRIP tie-break {} | "
                "next-ref at OPT evictions 0:{} 1:{} 2-126:{} 127+:{}\n",
         tot, stat_evict_stream, tot ? 100.0 * stat_evict_stream / tot : 0.0, stat_evict_opt,

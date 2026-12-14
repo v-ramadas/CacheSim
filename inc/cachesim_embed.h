@@ -13,7 +13,7 @@ namespace cachesim_embed {
 // Parse CacheSim options from args (whitespace-separated, as on the cachesim_multi command line, e.g.
 // "--config configs/two_level.yaml --replacement-policy phru --cache-block-size 8 --set-dueling"), override
 // --num-cores with num_cores, and build the hierarchy (threads of one program: every core is app 0). Trace-only
-// policies (belady, grasp, popt, hub_oracle) and --l1-amoeba are refused. Returns false with a message in err.
+// policies (belady, grasp, popt without --popt-hooks, hub_oracle) and --l1-amoeba are refused. Returns false with a message in err.
 // stats_path: file that receives CacheSim's setup and end-of-run output (stdout during init/finish).
 // C strings only, so the embedder may use another std::string ABI (Sniper with libtorch: pre-C++11 ABI).
 __attribute__((visibility("default")))
@@ -36,6 +36,12 @@ int num_levels();
 // CacheSim's clock period in femtoseconds (its cpu_frequency), for the embedder's sanity check.
 __attribute__((visibility("default")))
 uint64_t period_fs();
+
+// A hook from the simulated program, issued by core `core` (Sniper: SimUser(cmd, value) magic). Commands
+// CacheSim knows (POPT_HOOK_* in inc/popt_hooks.h: P-OPT's array, window and clock) are applied in program order
+// with this core's accesses; any other cmd is ignored. Thread-safe (global lock).
+__attribute__((visibility("default")))
+void user(uint32_t core, uint64_t cmd, uint64_t value);
 
 // Print CacheSim's statistics into stats_path and free the hierarchy. Safe to call once.
 __attribute__((visibility("default")))

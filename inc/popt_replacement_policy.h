@@ -8,13 +8,18 @@
 
 // P-OPT (Balaji, Crago, Jaleel, Lucia, HPCA 2021) on SRRIP, following the HPCA'21 code (POPT-CacheSim-HPCA21).
 //
-// Two ways of getting the Rereference Matrix and the clock (currDstID, the vertex being processed):
+// Three ways of getting the Rereference Matrix and the clock (currDstID, the vertex being processed):
 // - Pull mode (vertex-ordered traversals, as the paper: pr, pr_spmv, cc_sv's hook pass): matrix files built offline
 //   by tools/popt_matrix.cc (<G>.<order>[.out][.l<N>][.a<B>].popt); setup() finds the gather PC by matching the
 //   trace against the file's neighbour prefix; the clock comes from the per-destination stream.
 // - Transpose mode (runtime-ordered traversals: sssp, bc, bfs, Afforest cc; src/popt_push.cc): matrices built in
 //   memory from the graph (.sg), one per irregular array; the clock comes from each neighbour-array read and may
 //   jump, re-streaming the pinned columns.
+// - Hook mode (--popt-hooks; embedded in Sniper, no trace file): the annotated kernel says where the irregular array
+//   is, which CSR it traverses, when the pull loop runs and which destination it is processing (inc/popt_hooks.h,
+//   SimUser magic -> cachesim_embed::user -> hook()); the matrix is built in memory from the graph (--popt-graph)
+//   at the array's block offset when the loop first starts. As the HPCA'21 code, only core 0's index is the clock
+//   (llc.cpp: currRegIndex = m_regIndex[0]); the annotated kernel keeps all threads in one epoch.
 //
 // Matrix (inc/popt_matrix_build.h): one byte per (irregular-array line, epoch), 256 epochs of ceil(n/256) vertices,
 // Fig. 6 format (MSB 1: not referenced this epoch, low 7 bits = epochs to the next reference, 127 = none; MSB 0:
@@ -115,6 +120,12 @@ class POPT : public SRRIP {
         return -1;
     }
     static uint64_t push_next_ref(int arr, uint64_t addr, std::vector<uint64_t>* reads);
+    // ---- Hook mode
+    inline static bool hook_built = false;
+    inline static uint64_t hook_bytes = 0, hook_csr = 1;   // array size from the kernel; CSR 1 = in-neighbours (pull)
+    inline static uint64_t stat_hook_index = 0, stat_hook_index_other = 0, stat_windows = 0;
+    static void hook_build();
+    [[noreturn]] static void hook_fatal(const std::string& msg);
     uint64_t push_eviction_candidate();
 
     // A 64B line holds irregData if it overlaps [irreg_base, irreg_bound).
@@ -125,12 +136,19 @@ class POPT : public SRRIP {
     inline static uint64_t elem_size = 4;     // --popt-elem-size: must match the matrix
     inline static std::string matrix_dir;     // --popt-matrix-dir
     inline static std::string graph_dir;      // --popt-graph-dir (transpose mode: <G>.<order>.sg)
+    inline static bool hooks = false;         // --popt-hooks: inputs from the kernel's hooks (inc/popt_hooks.h)
+    inline static std::string graph_file;     // --popt-graph: the kernel's graph (.sg), hook mode
 
     // Finds and validates the matrix for this trace and prescans the trace (gather PC, irreg range, pr writes).
     static bool setup(const std::string& trace_path);
+    // Hook mode: loads the graph and sizes the reserved ways (the matrix comes with the first POPT_HOOK_WINDOW).
+    static bool setup_hooks();
+    // One hook from the kernel (POPT_HOOK_* in inc/popt_hooks.h), issued by core `core`.
+    static void hook(uint32_t core, uint64_t cmd, uint64_t value);
     // Called for every trace access before it is simulated: the destination stream sets currDstID; gathers
     // cross-check it (or drive it, without a destination stream).
     static void on_access(uint64_t pc, uint64_t addr, bool is_read) {
+        if (hooks) return;   // the kernel's hooks drive the clock and the window
         if (push_mode) { if (is_read) on_access_push(pc, addr); return; }
         if (!streamed_initial) { streamed_initial = true; stream_columns(hdr.num_epochs > 1 ? 2 : 1); }
         if (dst_pc && pc == dst_pc) {

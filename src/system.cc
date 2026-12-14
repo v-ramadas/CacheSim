@@ -152,6 +152,8 @@ void add_options(CLI::App& app, Options& o) {
     app.add_option("--l1-amoeba-oracle", o.l1_amoeba_oracle, "--l1-amoeba-fetch oracle: per-residency used-word masks recorded by --l1-amoeba-record");
     app.add_option("--popt-elem-size", POPT::elem_size, "popt: bytes per element of the irregularly accessed array (default 4; must match the matrix)");
     app.add_option("--popt-graph-dir", POPT::graph_dir, "popt: directory with <G>.<order>.sg or <G>/<G>.<order>.sg, for kernels P-OPT handles with matrices built from the graph (sssp, bc, bfs, cc); also searched: ../gapbs_traces/inputs/<G>, <bin>/../../gapbs_traces/inputs/<G>");
+    app.add_flag("--popt-hooks", POPT::hooks, "popt: take the irregular array, the pull-loop window and the clock (currDstID) from the kernel's hooks (inc/popt_hooks.h; Sniper SimUser magic via cachesim_embed::user) instead of inferring them from the trace; needs --popt-graph");
+    app.add_option("--popt-graph", POPT::graph_file, "popt --popt-hooks: the kernel's input graph (.sg); the Rereference Matrix is built from it in memory");
     app.add_option("--popt-matrix-dir", POPT::matrix_dir, "popt: directory holding <G>.<order>[.wd].popt Rereference Matrices (tools/popt_matrix.cc); also searched: data/popt, <bin>/../data/popt");
     yaml_config::add_timing_options(app);
     // An option or flag given more than once takes the last value instead of failing the parse, so a caller can
@@ -287,7 +289,7 @@ bool build_hierarchy(Options& o, Hierarchy& h) {
     if (o.replacement_policy == ReplacementPolicy::POPT) {
         // P-OPT gives up LLC ways for two epochs of its rereference matrix, taken from the 64B-equivalent ways
         // before iso-area sizing. Sub-64B blocks use the same 64B-granularity matrix (coarse next references).
-        if (!POPT::setup(o.tracename))
+        if (!(POPT::hooks ? POPT::setup_hooks() : POPT::setup(o.tracename)))
             return false;
         uint64_t reserved = POPT::active ? POPT::reserved_ways(o.llc_num_sets, CACHELINE_SIZE) : 0;
         if (reserved >= o.llc_num_ways) {

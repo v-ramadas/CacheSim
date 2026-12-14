@@ -45,10 +45,14 @@ struct PairSample {
 bool POPT::load_graph(const std::string& base) {
     std::string g = base.substr(0, base.find_last_of('.'));
     std::vector<std::string> paths;
-    if (!graph_dir.empty()) { paths.push_back(graph_dir + "/" + base + ".sg"); paths.push_back(graph_dir + "/" + g + "/" + base + ".sg"); }
-    paths.push_back("../gapbs_traces/inputs/" + g + "/" + base + ".sg");
-    paths.push_back(exe_dir_push() + "/../../gapbs_traces/inputs/" + g + "/" + base + ".sg");
-    paths.push_back("data/graphs/" + base + ".sg");
+    if (base.size() > 3 && base.compare(base.size() - 3, 3, ".sg") == 0) {
+        paths.push_back(base);   // a path (hook mode: --popt-graph)
+    } else {
+        if (!graph_dir.empty()) { paths.push_back(graph_dir + "/" + base + ".sg"); paths.push_back(graph_dir + "/" + g + "/" + base + ".sg"); }
+        paths.push_back("../gapbs_traces/inputs/" + g + "/" + base + ".sg");
+        paths.push_back(exe_dir_push() + "/../../gapbs_traces/inputs/" + g + "/" + base + ".sg");
+        paths.push_back("data/graphs/" + base + ".sg");
+    }
     for (const auto& p : paths) {
         std::ifstream f(p, std::ios::binary);
         if (!f) continue;
@@ -69,10 +73,12 @@ bool POPT::load_graph(const std::string& base) {
             fmt::print(stderr, "POPT: truncated graph {}\n", p);
             return false;
         }
-        fmt::print("POPT: transpose mode graph {} ({}, {} vertices, {} arcs)\n", p, directed ? "directed" : "undirected", n, m);
+        fmt::print("POPT: {} graph {} ({}, {} vertices, {} arcs)\n", hooks ? "hook mode" : "transpose mode", p,
+                   directed ? "directed" : "undirected", n, m);
         return true;
     }
-    fmt::print("POPT: transpose mode needs the graph {}.sg (--popt-graph-dir); not found\n", base);
+    if (hooks) fmt::print(stderr, "POPT: --popt-graph {} not found\n", base);
+    else fmt::print("POPT: transpose mode needs the graph {}.sg (--popt-graph-dir); not found\n", base);
     return false;
 }
 
